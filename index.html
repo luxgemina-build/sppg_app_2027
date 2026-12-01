@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15803d">
+<title>Absensi SPPG</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ===== LOGIN ===== -->
+<main id="v-login" class="tengah">
+  <form id="f-login" class="kartu kecil" autocomplete="on">
+    <h1>Absensi SPPG</h1>
+    <p class="redup">TNI AD Ngawi Widodaren Gendingan 2</p>
+    <label>ID Karyawan
+      <input id="login-id" autocomplete="username" autocapitalize="characters" required>
+    </label>
+    <label>Password
+      <input id="login-pw" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="btn utama blok" id="login-btn">Masuk</button>
+  </form>
+</main>
+
+<!-- ===== KARYAWAN ===== -->
+<div id="v-karyawan" hidden>
+  <header class="bar">
+    <div><strong id="k-nama"></strong><div class="redup kecil-teks" id="k-jabatan"></div></div>
+    <button class="btn kecil" id="k-keluar">Keluar</button>
+  </header>
+  <section class="isi" id="k-isi"></section>
+  <nav class="tabbar" id="k-nav"></nav>
+</div>
+
+<!-- ===== ADMIN (sidebar) ===== -->
+<div id="v-admin" class="admin" hidden>
+  <aside class="sidebar" id="a-side"></aside>
+  <div class="area">
+    <header class="bar">
+      <button class="btn kecil ikon" id="a-menu" aria-label="Menu">&#9776;</button>
+      <strong id="a-judul"></strong>
+    </header>
+    <section class="isi lebar" id="a-isi"></section>
+  </div>
+  <div id="a-overlay"></div>
+</div>
+
+<!-- ===== MODAL UMUM ===== -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-isi" id="modal-isi"></div>
+</div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="foto.js"></script>
+<script src="karyawan.js"></script>
+<script src="admin.js"></script>
+<script>
+/* Pengikat awal: login, keluar, dan pembukaan aplikasi. */
+$('#f-login').addEventListener('submit', e => {
+  e.preventDefault();
+  sibuk($('#login-btn'), async () => {
+    const h = await panggil('login', { id: $('#login-id').value, password: $('#login-pw').value });
+    simpanToken(h.token);
+    $('#login-pw').value = '';
+    masukAplikasi(h);
+  });
+});
+$('#k-keluar').addEventListener('click', () => keluar());
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') tutupModal(); });
+mulaiAplikasi();
+</script>
+</body>
+</html>
