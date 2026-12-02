@@ -1,12 +1,14 @@
 /**
- * admin.js — Dashboard admin dengan SIDEBAR + daftar laporan bersama.
- * Setiap menu = satu fungsi RA.<nama>(el). Untuk menambah menu: tambah
- * baris di MENU_ADMIN dan fungsi RA.<nama>. Semua data server di-escape dengan esc().
+ * admin.js — Dashboard admin dengan SIDEBAR.
+ * Setiap menu = satu fungsi RA.<nama>(el). Untuk menambah menu: tambah baris di MENU_ADMIN
+ * dan fungsi RA.<nama>. Pemantauan laporan memakai renderPantau (laporan.js).
+ * Semua data dari server di-escape dengan esc().
  */
 
 const MENU_ADMIN = [
-  ['ringkasan', 'Ringkasan'], ['absensi', 'Absensi'], ['laporan', 'Laporan Divisi'], ['rekap', 'Rekap Bulanan'],
-  ['karyawan', 'Karyawan'], ['divisi', 'Divisi & Jam'], ['libur', 'Hari Libur'], ['pengaturan', 'Pengaturan'], ['log', 'Log']
+  ['ringkasan', 'Ringkasan'], ['absensi', 'Absensi'], ['laporan', 'Pantau Laporan'], ['rekap', 'Rekap Bulanan'],
+  ['karyawan', 'Karyawan & Penugasan'], ['divisi', 'Divisi & Jam'], ['referensi', 'Data Referensi'],
+  ['libur', 'Hari Libur'], ['pengaturan', 'Pengaturan'], ['log', 'Log']
 ];
 const RA = {};   // fungsi render per menu
 
@@ -21,23 +23,10 @@ function tabel(kepala, baris) {
     baris.map(r => '<tr>' + r.map(c => '<td>' + sel(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
 }
 
-/** Tombol lihat foto (foto dimuat hanya saat diklik agar halaman ringan). */
+/** Tombol lihat foto absensi (dimuat hanya saat diklik; penangan klik ada di laporan.js). */
 function tombolFoto(id, api, label) {
   return id ? '<button class="btn kecil" data-foto="' + esc(id) + '" data-api="' + esc(api) + '">' + esc(label) + '</button>' : '';
 }
-
-/** Menampilkan satu foto dalam modal. */
-async function lihatFoto(api, id) {
-  bukaModal('<p class="redup">Memuat foto…</p>');
-  try {
-    const f = await panggil(api, { id: id });
-    bukaModal('<img class="foto-besar" src="' + f.dataUrl + '" alt="Foto"><div class="baris"><button class="btn" onclick="tutupModal()">Tutup</button></div>');
-  } catch (e) { tutupModal(); toast(e.message, true); }
-}
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-foto]');
-  if (b) lihatFoto(b.dataset.api, b.dataset.foto);
-});
 
 /** Menampilkan halaman admin dengan sidebar. */
 function tampilAdmin() {
@@ -74,7 +63,7 @@ RA.ringkasan = async el => {
   const k = (a, b) => '<div class="stat"><div class="angka">' + esc(a) + '</div><div class="redup">' + esc(b) + '</div></div>';
   el.innerHTML = '<p class="redup">Data hari ini (' + esc(r.tanggal) + ')' + (r.hariKerja ? '' : ' · bukan hari kerja') + '</p><div class="grid-stat">' +
     k(r.karyawanAktif, 'Karyawan aktif') + k(r.hadir, 'Sudah absen masuk') + k(r.masihDiTempat, 'Belum pulang') +
-    k(r.belumAbsen, 'Belum absen') + k(r.laporanMasuk, 'Laporan masuk') + k(r.belumLapor, 'Belum lapor') + '</div>';
+    k(r.belumAbsen, 'Belum absen') + k(r.laporanMasuk, 'Laporan wajib Lengkap') + k(r.belumLapor, 'Laporan belum lengkap') + '</div>';
 };
 
 // ---------- Absensi ----------
@@ -83,8 +72,8 @@ RA.absensi = async (el, tgl) => {
   tgl = tgl || hariIniWIB();
   const r = await panggil('adminAbsensi', { tanggal: tgl });
   el.innerHTML = '<div class="filter"><input type="date" value="' + esc(r.tanggal) + '"></div>' +
-    tabel(['ID', 'Nama', 'Divisi', 'Masuk', 'Pulang', 'Jarak', 'Foto'], r.baris.map(x => [
-      x.id, x.nama, x.divisi,
+    tabel(['ID', 'Nama', 'Divisi', 'Shift', 'Masuk', 'Pulang', 'Jarak', 'Foto'], r.baris.map(x => [
+      x.id, x.nama, x.divisi, x.shift || '-',
       { h: esc(jamSaja(x.jamMasuk)) + ' ' + badgeStatus(x.statusMasuk) },
       { h: x.statusPulang ? esc(jamSaja(x.jamPulang)) + ' ' + badgeStatus(x.statusPulang) : '-' },
       (x.jarakMasuk || '-') + ' m',
@@ -93,47 +82,30 @@ RA.absensi = async (el, tgl) => {
   el.querySelector('input[type=date]').onchange = e => RA.absensi(el, e.target.value);
 };
 
-// ---------- Laporan divisi (dipakai juga oleh tab Tim koordinator) ----------
+// ---------- Pantau laporan ----------
 
-/** Menampilkan daftar laporan satu tanggal + daftar yang belum melapor. */
-async function renderDaftarLaporan(el, tgl) {
-  tgl = tgl || hariIniWIB();
-  const r = await panggil('laporanDaftar', { tanggal: tgl });
-  el.innerHTML = '<div class="filter"><input type="date" value="' + esc(r.tanggal) + '"></div>' +
-    '<div class="kartu"><h3 style="margin-top:0">Belum lapor (' + r.belumLapor.length + ')</h3>' +
-    (r.belumLapor.length ? r.belumLapor.map(b => '<span class="chip">' + esc(b.nama) + ' <small>' + esc(b.divisi) + '</small></span>').join('') : '<p class="redup">Tidak ada.</p>') + '</div>' +
-    '<h3>Laporan masuk (' + r.laporan.length + ')</h3>' +
-    (r.laporan.length ? r.laporan.map(l =>
-      '<div class="kartu"><div class="baris-spasi"><strong>' + esc(l.nama) + '</strong>' + badge(l.divisi) + '</div>' +
-      '<div class="redup kecil-teks">' + esc(l.waktu) + '</div>' +
-      '<p class="teks-laporan">' + (esc(l.teks) || '<i class="redup">(tanpa teks)</i>') + '</p>' +
-      l.fotos.map((id, i) => tombolFoto(id, 'laporanFoto', 'Foto ' + (i + 1))).join(' ') + '</div>').join('') : '<p class="redup">Belum ada laporan.</p>');
-  el.querySelector('input[type=date]').onchange = e => renderDaftarLaporan(el, e.target.value);
-}
-RA.laporan = el => renderDaftarLaporan(el);
+RA.laporan = el => renderPantau(el);
 
 // ---------- Rekap ----------
 
 RA.rekap = async (el, bulan) => {
   bulan = bulan || hariIniWIB().slice(0, 7);
   const r = await panggil('adminRekap', { bulan: bulan });
-  el.innerHTML = '<div class="filter"><input type="month" value="' + esc(r.bulan) + '"><button class="btn" id="r-csv">Unduh CSV</button></div>' +
-    tabel(['ID', 'Nama', 'Jabatan', 'Hadir', 'Di luar jam', 'Lupa pulang', 'Laporan'],
-      r.daftar.map(x => [x.id, x.nama, x.jabatan, x.hadir, x.diLuarJam, x.lupaPulang, x.laporan]));
+  const kepala = ['ID', 'Nama', 'Jabatan', 'Hadir', 'Di luar jam', 'Lupa pulang', 'Laporan Lengkap'];
+  const isi = r.daftar.map(x => [x.id, x.nama, x.jabatan, x.hadir, x.diLuarJam, x.lupaPulang, x.laporan]);
+  el.innerHTML = '<div class="filter"><input type="month" value="' + esc(r.bulan) + '"><button class="btn" id="r-csv">Unduh CSV</button></div>' + tabel(kepala, isi);
   el.querySelector('input[type=month]').onchange = e => { if (e.target.value) RA.rekap(el, e.target.value); };
   $('#r-csv').onclick = () => {
     const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-    const baris = [['ID', 'Nama', 'Jabatan', 'Hadir', 'Di luar jam', 'Lupa pulang', 'Laporan']].concat(r.daftar.map(x => [x.id, x.nama, x.jabatan, x.hadir, x.diLuarJam, x.lupaPulang, x.laporan]));
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + baris.map(b => b.map(q).join(',')).join('\n')], { type: 'text/csv' }));
+    a.href = URL.createObjectURL(new Blob(['﻿' + [kepala].concat(isi).map(b => b.map(q).join(',')).join('\n')], { type: 'text/csv' }));
     a.download = 'rekap_' + r.bulan + '.csv'; a.click();
   };
 };
 
-// ---------- Karyawan ----------
+// ---------- Karyawan & penugasan ----------
 
-let DAFTAR_KARYAWAN = [];
-let DAFTAR_DIVISI_NAMA = [];
+let DAFTAR_KARYAWAN = [], DAFTAR_DIVISI_NAMA = [], DAFTAR_PENUGASAN = [], DIVISI_FORM = [];
 
 /** Menampilkan password baru satu kali (tambah/reset). */
 function tampilkanPassword(judul, baris) {
@@ -149,15 +121,15 @@ function formKaryawan(k) {
   const opt = (daftar, pilih) => daftar.map(o => '<option' + (o === pilih ? ' selected' : '') + '>' + esc(o) + '</option>').join('');
   bukaModal('<h3>' + (k ? 'Edit ' + esc(k.id) : 'Tambah Karyawan') + '</h3>' +
     '<label>Nama<input id="f-nama" value="' + esc(k ? k.nama : '') + '"></label>' +
-    '<label>Jabatan / Divisi (contoh: PERSIAPAN atau KOORDINATOR PERSIAPAN)<input id="f-jab" list="dl-divisi" value="' + esc(k ? k.jabatan : '') + '"></label>' +
+    '<label>Jabatan / divisi absen (contoh: PERSIAPAN atau KOORDINATOR PERSIAPAN). Menentukan jam jendela absen.<input id="f-jab" list="dl-divisi" value="' + esc(k ? k.jabatan : '') + '"></label>' +
     '<datalist id="dl-divisi">' + DAFTAR_DIVISI_NAMA.map(d => '<option value="' + esc(d) + '">').join('') + '</datalist>' +
-    '<label>Role<select id="f-role">' + opt(['KARYAWAN', 'ADMIN'], k ? k.role : 'KARYAWAN') + '</select></label>' +
-    '<label>Akses laporan divisi<select id="f-akses">' + opt(['TIDAK', 'ANGGOTA', 'KOORDINATOR'], k ? k.aksesLaporan : 'TIDAK') + '</select></label>' +
+    '<label>Role (MONITOR = Ketua SPPG: hanya memantau, tidak absen)<select id="f-role">' + opt(['KARYAWAN', 'ADMIN', 'MONITOR'], k ? k.role : 'KARYAWAN') + '</select></label>' +
+    '<label>Boleh memantau laporan (ASLAP / Head Chef)<select id="f-mon">' + opt(['TIDAK', 'YA'], k ? k.monitoring : 'TIDAK') + '</select></label>' +
     '<label>No. HP (opsional)<input id="f-hp" inputmode="tel" value="' + esc(k ? k.noHP : '') + '"></label>' +
     (k ? '<label>Status<select id="f-status">' + opt(['AKTIF', 'NONAKTIF'], k.status) + '</select></label>' : '') +
     '<div class="baris"><button class="btn" onclick="tutupModal()">Batal</button><button class="btn utama" id="f-simpan">Simpan</button></div>');
   $('#f-simpan').onclick = ev => sibuk(ev.target, async () => {
-    const d = { nama: $('#f-nama').value, jabatan: $('#f-jab').value, role: $('#f-role').value, aksesLaporan: $('#f-akses').value, noHP: $('#f-hp').value };
+    const d = { nama: $('#f-nama').value, jabatan: $('#f-jab').value, role: $('#f-role').value, monitoring: $('#f-mon').value, noHP: $('#f-hp').value };
     if (k) {
       d.id = k.id; d.status = $('#f-status').value;
       await panggil('adminKaryawanEdit', d);
@@ -169,19 +141,43 @@ function formKaryawan(k) {
   });
 }
 
+/** Form penugasan divisi untuk satu karyawan (satu user boleh banyak divisi). */
+function formPenugasan(k) {
+  const opsiDivisi = DIVISI_FORM.map(d => '<option>' + esc(d) + '</option>').join('');
+  const baris = (div, peran) => '<div class="baris" data-tugas style="align-items:center"><select data-f="divisi">' +
+    DIVISI_FORM.map(d => '<option' + (d === div ? ' selected' : '') + '>' + esc(d) + '</option>').join('') + '</select>' +
+    '<select data-f="peran">' + ['ANGGOTA', 'KOORDINATOR'].map(p => '<option' + (p === peran ? ' selected' : '') + '>' + p + '</option>').join('') + '</select>' +
+    '<button class="btn kecil bahaya" style="flex:none" data-hapus-tugas>✕</button></div>';
+  bukaModal('<h3>Penugasan laporan — ' + esc(k.nama) + '</h3>' +
+    '<p class="redup">Menentukan laporan yang wajib diisi (dan harus Lengkap sebelum absen pulang). Koordinator juga mengisi Catatan/Saran.</p>' +
+    '<div id="t-isi">' + DAFTAR_PENUGASAN.filter(p => p.id === k.id).map(p => baris(p.divisi, p.peran)).join('') + '</div>' +
+    '<button class="btn kecil" id="t-tambah" style="margin-top:10px">+ Tambah divisi</button>' +
+    '<div class="baris"><button class="btn" onclick="tutupModal()">Batal</button><button class="btn utama" id="t-simpan">Simpan</button></div>');
+  $('#t-tambah').onclick = () => $('#t-isi').insertAdjacentHTML('beforeend', baris(DIVISI_FORM[0], 'ANGGOTA'));
+  $('#modal-isi').onclick = e => { const b = e.target.closest('[data-hapus-tugas]'); if (b) b.closest('[data-tugas]').remove(); };
+  $('#t-simpan').onclick = ev => sibuk(ev.target, async () => {
+    const daftar = Array.from(document.querySelectorAll('#t-isi [data-tugas]')).map(r => ({ divisi: r.querySelector('[data-f=divisi]').value, peran: r.querySelector('[data-f=peran]').value }));
+    await panggil('adminPenugasanSimpan', { id: k.id, daftar: daftar });
+    $('#modal-isi').onclick = null;
+    tutupModal(); toast('Penugasan tersimpan.'); bukaMenuAdmin('karyawan');
+  });
+}
+
 RA.karyawan = async el => {
-  const [r, dv] = await Promise.all([panggil('adminKaryawanDaftar'), panggil('adminDivisiDaftar')]);
-  DAFTAR_KARYAWAN = r.daftar;
-  DAFTAR_DIVISI_NAMA = dv.daftar.map(d => d.divisi);
+  const [r, dv, pn] = await Promise.all([panggil('adminKaryawanDaftar'), panggil('adminDivisiDaftar'), panggil('adminPenugasanDaftar')]);
+  DAFTAR_KARYAWAN = r.daftar; DAFTAR_DIVISI_NAMA = dv.daftar.map(d => d.divisi);
+  DAFTAR_PENUGASAN = pn.daftar; DIVISI_FORM = pn.divisiForm;
   el.innerHTML = '<div class="filter"><input id="k-cari" placeholder="Cari nama / ID / jabatan">' +
     '<button class="btn utama" id="k-tambah">+ Tambah</button><button class="btn" id="k-banyak">Tambah Banyak</button></div><div id="k-tabel"></div>';
   const gambar = () => {
     const q = $('#k-cari').value.toLowerCase();
-    const akses = k => k.role === 'ADMIN' ? '-' :
-      '<select data-akses="' + esc(k.id) + '">' + ['TIDAK', 'ANGGOTA', 'KOORDINATOR'].map(o => '<option' + (o === k.aksesLaporan ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
-    $('#k-tabel').innerHTML = tabel(['ID', 'Nama', 'Jabatan', 'Role', 'Akses laporan', 'Status', ''],
+    const tugas = k => k.role !== 'KARYAWAN' ? '-' :
+      (DAFTAR_PENUGASAN.filter(p => p.id === k.id).map(p => esc(p.divisi) + (p.peran === 'KOORDINATOR' ? ' (KOORD.)' : '')).join(', ') || '<span class="redup">belum ada</span>') +
+      ' <button class="btn kecil" data-tugas="' + esc(k.id) + '">Atur</button>';
+    $('#k-tabel').innerHTML = tabel(['ID', 'Nama', 'Jabatan', 'Role', 'Penugasan laporan', 'Pantau', 'Status', ''],
       DAFTAR_KARYAWAN.filter(k => (k.id + ' ' + k.nama + ' ' + k.jabatan).toLowerCase().includes(q)).map(k => [
-        k.id, k.nama, k.jabatan, k.role, { h: akses(k) }, { h: badge(k.status, k.status === 'AKTIF' ? 'ok' : 'bad') },
+        k.id, k.nama, k.jabatan, k.role, { h: tugas(k) }, k.role === 'MONITOR' || k.monitoring === 'YA' ? 'YA' : '-',
+        { h: badge(k.status, k.status === 'AKTIF' ? 'ok' : 'bad') },
         { h: '<button class="btn kecil" data-edit="' + esc(k.id) + '">Edit</button> <button class="btn kecil bahaya" data-reset="' + esc(k.id) + '">Reset</button>' }
       ]));
   };
@@ -189,7 +185,7 @@ RA.karyawan = async el => {
   $('#k-cari').oninput = gambar;
   $('#k-tambah').onclick = () => formKaryawan(null);
   $('#k-banyak').onclick = () => {
-    bukaModal('<h3>Tambah Banyak</h3><p class="redup">Satu baris satu orang, format: <b>Nama, Jabatan</b> (maks 100).</p>' +
+    bukaModal('<h3>Tambah Banyak</h3><p class="redup">Satu baris satu orang, format: <b>Nama, Jabatan</b> (maks 100). Penugasan laporan diatur setelahnya.</p>' +
       '<textarea id="b-teks" rows="8" placeholder="Siti Aminah, PERSIAPAN&#10;Budi Santoso, PENGOLAHAN"></textarea>' +
       '<div class="baris"><button class="btn" onclick="tutupModal()">Batal</button><button class="btn utama" id="b-simpan">Buat Akun</button></div>');
     $('#b-simpan').onclick = ev => sibuk(ev.target, async () => {
@@ -203,21 +199,16 @@ RA.karyawan = async el => {
     });
   };
   el.onclick = e => {
-    const be = e.target.closest('[data-edit]'), br = e.target.closest('[data-reset]');
+    const be = e.target.closest('[data-edit]'), br = e.target.closest('[data-reset]'), bt = e.target.closest('[data-tugas]');
     if (be) formKaryawan(DAFTAR_KARYAWAN.find(k => k.id === be.dataset.edit));
+    if (bt) formPenugasan(DAFTAR_KARYAWAN.find(k => k.id === bt.dataset.tugas));
     if (br && confirm('Reset password ' + br.dataset.reset + '? Password lama tidak berlaku lagi.')) {
       sibuk(br, async () => { tampilkanPassword('Password direset', [await panggil('adminKaryawanReset', { id: br.dataset.reset })]); });
     }
   };
-  el.onchange = async e => {
-    const s = e.target.closest('[data-akses]');
-    if (!s) return;
-    try { await panggil('adminKaryawanEdit', { id: s.dataset.akses, aksesLaporan: s.value }); toast('Akses laporan disimpan.'); }
-    catch (err) { toast(err.message, true); bukaMenuAdmin('karyawan'); }
-  };
 };
 
-// ---------- Divisi ----------
+// ---------- Divisi (jendela jam absen) ----------
 
 RA.divisi = async el => {
   const r = await panggil('adminDivisiDaftar');
@@ -239,6 +230,29 @@ RA.divisi = async el => {
     });
     toast((await panggil('adminDivisiSimpan', { daftar: daftar })).pesan);
   });
+};
+
+// ---------- Data referensi (KPM, ruangan, shift) ----------
+
+RA.referensi = async el => {
+  const def = [
+    ['KPM', 'Daftar KPM', 'Nama penerima manfaat untuk foto pengiriman dan berita acara (Distribusi). Semua KPM di daftar wajib difoto.'],
+    ['RUANGAN', 'Daftar ruangan', 'Ruangan/bagian untuk checklist kebersihan.'],
+    ['SHIFT', 'Daftar shift', 'Pilihan shift saat absen masuk. Kosongkan jika tidak memakai shift.']
+  ];
+  const hasil = await Promise.all(def.map(d => panggil('adminRefDaftar', { nama: d[0] })));
+  el.innerHTML = '<p class="redup">Satu nama per baris. Jangan mengganti nama KPM/ruangan setelah ada laporan, karena isian laporan memakai nama tersebut.</p>' +
+    def.map((d, i) => '<div class="kartu"><h2>' + esc(d[1]) + '</h2><p class="redup kecil-teks">' + esc(d[2]) + '</p>' +
+      '<textarea rows="8" data-ref="' + d[0] + '">' + esc(hasil[i].daftar.join('\n')) + '</textarea>' +
+      '<button class="btn utama blok" data-simpan-ref="' + d[0] + '">Simpan ' + esc(d[1]) + '</button></div>').join('');
+  el.onclick = e => {
+    const b = e.target.closest('[data-simpan-ref]');
+    if (!b) return;
+    sibuk(b, async () => {
+      const nama = b.dataset.simpanRef, isi = el.querySelector('[data-ref=' + nama + ']').value.split('\n').map(s => s.trim()).filter(Boolean);
+      toast((await panggil('adminRefSimpan', { nama: nama, daftar: isi })).pesan);
+    });
+  };
 };
 
 // ---------- Hari libur ----------
