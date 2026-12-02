@@ -16,15 +16,15 @@ let STREAM = null;
  * @return {string} 'data:image/jpeg;base64,...'
  */
 function kompresKanvas(asal) {
-  let sisi = KONFIG.fotoMaksSisi || 1024;
-  const kualitasAwal = KONFIG.fotoKualitas || 0.7, target = (KONFIG.fotoTargetKB || 150) * 1024;
+  let sisi = KONFIG.fotoMaksSisi || 1280;
+  const kualitasAwal = KONFIG.fotoKualitas || 0.75, target = (KONFIG.fotoTargetKB || 200) * 1024;
   let url = '';
   for (let putaran = 0; putaran < 4; putaran++) {
     const skala = Math.min(1, sisi / Math.max(asal.width, asal.height));
     const k = document.createElement('canvas');
     k.width = Math.max(1, Math.round(asal.width * skala)); k.height = Math.max(1, Math.round(asal.height * skala));
     k.getContext('2d').drawImage(asal, 0, 0, k.width, k.height);
-    for (let q = kualitasAwal; q >= 0.4; q -= 0.1) {
+    for (let q = kualitasAwal; q >= 0.55; q -= 0.1) {   // batas bawah 0.55 agar suhu/label/dokumen tetap terbaca
       url = k.toDataURL('image/jpeg', q);
       if (url.length * 0.75 <= target) return url;
     }
