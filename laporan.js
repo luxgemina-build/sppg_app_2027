@@ -14,7 +14,7 @@ let LP = null;   // {divisi, jenis, def, data, status, tanggal, laporanID, prati
 
 /** Menampilkan satu foto. api: 'laporanFoto' (butuh lid) atau 'adminFoto'. */
 async function lihatFoto(api, id, lid) {
-  $('#modal-foto-isi').innerHTML = '<p class="redup">Memuat foto…</p>';
+  $('#modal-foto-isi').innerHTML = '<p class="redup">Memuat foto...</p>';
   $('#modal-foto').hidden = false;
   try {
     const f = await panggil(api, { id: id, laporanID: lid });
@@ -74,7 +74,7 @@ async function renderLaporan(el) {
 
 async function bukaFormLaporan(divisi, jenis) {
   const el = $('#k-isi');
-  el.innerHTML = '<p class="redup">Memuat…</p>';
+  el.innerHTML = '<p class="redup">Memuat...</p>';
   try {
     const r = await panggil('laporanBuka', { divisi: divisi, jenis: jenis });
     LP = { divisi: divisi, jenis: jenis, def: r.def, data: r.data || {}, status: r.status, tanggal: r.tanggal, laporanID: r.laporanID, versi: r.versi || 0, terakhirOleh: r.terakhirOleh || '', diubah: r.diubah || '', pratinjau: {} };
@@ -128,14 +128,14 @@ function htmlField(f) {
         (tidak ? '' :
           '<label>Nama bahan<input ' + P(f.k, kat, 'nama') + ' value="' + esc(e.nama) + '" maxlength="60"></label>' +
           '<label>Jumlah<input type="number" step="any" min="0" inputmode="decimal" ' + P(f.k, kat, 'jumlah') + ' value="' + esc(e.jumlah) + '"></label>' +
-          '<label>Satuan<select ' + P(f.k, kat, 'satuan') + '><option value="">Pilih…</option>' +
+          '<label>Satuan<select ' + P(f.k, kat, 'satuan') + '><option value="">Pilih...</option>' +
             satuan.map(s => '<option' + (e.satuan === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></label>' +
           '<label>Foto</label>' + slotFoto([f.k, kat, 'foto'], false, 1)) + '</div>';
     }).join('');
   }
   if (f.tipe === 'pilihanDaftar') {
     if (!f.daftar.length) return '<p class="galat">Daftar ' + esc(f.sumber) + ' belum diatur admin. Hubungi admin.</p>';
-    return '<h3>' + esc(f.label) + '</h3>' + f.daftar.map(n => '<label>' + esc(n) + '<select ' + P(f.k, n) + '><option value="">Pilih…</option>' +
+    return '<h3>' + esc(f.label) + '</h3>' + f.daftar.map(n => '<label>' + esc(n) + '<select ' + P(f.k, n) + '><option value="">Pilih...</option>' +
       f.opsi.map(o => '<option' + (v && v[n] === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>').join('');
   }
   return '';
@@ -191,7 +191,7 @@ async function unggahFoto(t) {
   const files = Array.from(t.files);
   if (!files.length) return;
   bacaForm();
-  toast('Memproses foto…');
+  toast('Memproses foto...');
   try {
     for (const f of files) {
       const lama = ambilPath(p);
@@ -289,7 +289,7 @@ function htmlBaca(def, data, lid) {
 
 /** Membuka detail laporan (hanya baca) beserta riwayat perubahan. */
 async function bukaDetailLaporan(id) {
-  bukaModal('<p class="redup">Memuat…</p>');
+  bukaModal('<p class="redup">Memuat...</p>');
   try {
     const r = await panggil('laporanDetail', { laporanID: id }), m = r.meta;
     bukaModal('<h3 style="margin-top:0">' + esc(m.divisi) + ' — ' + esc(m.judul) + '</h3>' +
