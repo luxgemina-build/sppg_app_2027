@@ -86,11 +86,14 @@ async function bukaFormLaporan(divisi, jenis) {
 function slotFoto(p, banyak, maks) {
   const v = ambilPath(p), ids = banyak ? (Array.isArray(v) ? v : []) : (v ? [v] : []);
   const penuh = banyak && ids.length >= maks;
+  const atr = ' data-up="' + esc(JSON.stringify(p)) + '" data-banyak="' + (banyak ? 1 : 0) + '" data-maks="' + maks + '"';
   return '<div class="thumbs">' + ids.map(id => '<span class="thumb">' +
       (LP.pratinjau[id] ? '<img src="' + LP.pratinjau[id] + '" alt="Foto">'
         : '<button type="button" class="btn kecil" data-foto="' + esc(id) + '" data-api="laporanFoto" data-lid="' + esc(LP.laporanID) + '">Lihat foto</button>') +
       '<button type="button" class="btn kecil bahaya" data-hf="' + esc(JSON.stringify([p, id, banyak])) + '">Hapus</button></span>').join('') + '</div>' +
-    (penuh ? '' : '<input type="file" accept="image/*"' + (banyak ? ' multiple' : '') + ' data-up="' + esc(JSON.stringify(p)) + '" data-banyak="' + (banyak ? 1 : 0) + '" data-maks="' + maks + '">');
+    (penuh ? '' : '<div class="baris pilih-foto">' +
+      '<label class="btn">Gunakan Kamera<input type="file" accept="image/*" capture="environment" hidden' + atr + '></label>' +
+      '<label class="btn">Pilih File<input type="file" accept="image/*"' + (banyak ? ' multiple' : '') + ' hidden' + atr + '></label></div>');
 }
 
 /** HTML satu field sesuai tipenya. */
@@ -99,6 +102,15 @@ function htmlField(f) {
   if (f.tipe === 'tanggal') return '<label>' + esc(f.label) + '<input type="date" ' + P(f.k) + ' value="' + esc(v) + '"></label>';
   if (f.tipe === 'teks') return '<label>' + esc(f.label) + '<textarea rows="4" maxlength="' + esc(f.maks) + '" ' + P(f.k) + '>' + esc(v) + '</textarea></label>';
   if (f.tipe === 'foto') return '<h3>' + esc(f.label) + ' <span class="redup kecil-teks">(min ' + f.min + ', maks ' + f.max + ')</span></h3>' + slotFoto([f.k], true, f.max);
+  if (f.tipe === 'itemFoto') {
+    const arr = LP.data[f.k];
+    return '<h3>' + esc(f.label) + '</h3>' + arr.map((e, i) => '<div class="kartu"><div class="baris-spasi"><strong>Makanan ' + (i + 1) + '</strong>' +
+      (arr.length > 1 ? '<button type="button" class="btn kecil bahaya" data-m="' + esc(JSON.stringify([f.k, i])) + '">Hapus makanan</button>' : '') + '</div>' +
+      '<label>Nama makanan<input ' + P(f.k, i, 'nama') + ' value="' + esc((e || {}).nama) + '" maxlength="60"></label>' +
+      '<label>Foto suhu makanan</label>' + slotFoto([f.k, i, 'foto'], false, 1) + '</div>').join('') +
+      (arr.length < f.max ? '<button type="button" class="btn blok" data-addm="' + esc(f.k) + '">+ Tambah Makanan (' + arr.length + '/' + f.max + ')</button>'
+                          : '<p class="redup kecil-teks">Sudah mencapai maksimal ' + f.max + ' makanan.</p>');
+  }
   if (f.tipe === 'fotoDaftar') {
     if (!f.daftar.length) return '<p class="galat">Daftar ' + esc(f.sumber) + ' belum diatur admin. Hubungi admin.</p>';
     return '<h3>' + esc(f.label) + '</h3>' + f.daftar.map(n => {
@@ -110,8 +122,9 @@ function htmlField(f) {
     const satuan = (KONFIG.satuan || []).map(s => s.toLowerCase());
     return '<h3>' + esc(f.label) + '</h3>' + f.kategori.map(kat => {
       const e = (v && v[kat]) || {}, tidak = f.tidakAda && e.tidakAda === true;
-      return '<div class="kartu"><strong>' + esc(kat) + '</strong>' +
-        (f.tidakAda ? '<label class="cek"><input type="checkbox" ' + P(f.k, kat, 'tidakAda') + ' data-rr="1"' + (tidak ? ' checked' : '') + '>Tidak Ada Limbah</label>' : '') +
+      return '<div class="kartu"><div class="baris-spasi"><strong>' + esc(kat) + '</strong>' +
+        (f.tidakAda ? '<button type="button" class="btn kecil' + (tidak ? ' utama' : '') + '" data-tb="' + esc(JSON.stringify([f.k, kat, 'tidakAda'])) + '">' +
+          esc(f.labelTidak || 'Tidak Ada') + (tidak ? ' ✓' : '') + '</button>' : '') + '</div>' +
         (tidak ? '' :
           '<label>Nama bahan<input ' + P(f.k, kat, 'nama') + ' value="' + esc(e.nama) + '" maxlength="60"></label>' +
           '<label>Jumlah<input type="number" step="any" min="0" inputmode="decimal" ' + P(f.k, kat, 'jumlah') + ' value="' + esc(e.jumlah) + '"></label>' +
@@ -131,7 +144,10 @@ function htmlField(f) {
 /** Menggambar form. pesan = kotak pesan di atas (kekurangan / konfirmasi). */
 function gambarForm(pesan) {
   const el = $('#k-isi'), d = LP.def, lengkap = LP.status === 'LENGKAP';
-  d.field.forEach(f => { if (f.tipe === 'tanggal' && !LP.data[f.k]) LP.data[f.k] = LP.tanggal; });
+  d.field.forEach(f => {
+    if (f.tipe === 'tanggal' && !LP.data[f.k]) LP.data[f.k] = LP.tanggal;
+    if (f.tipe === 'itemFoto' && (!Array.isArray(LP.data[f.k]) || !LP.data[f.k].length)) LP.data[f.k] = [{}];
+  });
   const st = LABEL_STATUS[LP.status] || LABEL_STATUS.BELUM;
   el.innerHTML = '<button class="btn kecil" id="lp-kembali">&larr; Kembali</button>' +
     '<div class="kartu" style="margin-top:12px"><div class="baris-spasi"><h2>' + esc(LP.divisi) + ' — ' + esc(d.judul) + '</h2>' + badge(st[0], st[1]) + '</div>' +
@@ -150,11 +166,21 @@ function gambarForm(pesan) {
     else if (t.dataset.rr) { bacaForm(); gambarForm(''); }
   };
   el.onclick = ev => {
-    const h = ev.target.closest('[data-hf]');
-    if (!h) return;
+    const h = ev.target.closest('[data-hf]'), tb = ev.target.closest('[data-tb]'), am = ev.target.closest('[data-addm]'), dm = ev.target.closest('[data-m]');
+    if (!h && !tb && !am && !dm) return;
     bacaForm();
-    const x = JSON.parse(h.dataset.hf), p = x[0], id = x[1], v = ambilPath(p);
-    aturPath(p, x[2] ? (v || []).filter(i => i !== id) : '');
+    if (h) {
+      const x = JSON.parse(h.dataset.hf), p = x[0], id = x[1], v = ambilPath(p);
+      aturPath(p, x[2] ? (v || []).filter(i => i !== id) : '');
+    } else if (tb) {                                    // tombol "Tidak Ada ..." (hidup/mati)
+      const p = JSON.parse(tb.dataset.tb);
+      aturPath(p, ambilPath(p) !== true);
+    } else if (am) {                                    // tambah baris makanan
+      LP.data[am.dataset.addm].push({});
+    } else {                                            // hapus baris makanan
+      const x = JSON.parse(dm.dataset.m);
+      LP.data[x[0]].splice(x[1], 1);
+    }
     gambarForm('');
   };
 }
@@ -250,11 +276,12 @@ function htmlBaca(def, data, lid) {
     if (f.tipe === 'tanggal') return '<p><span class="redup">' + esc(f.label) + ':</span> ' + (esc(v) || '-') + '</p>';
     if (f.tipe === 'teks') return '<p class="redup" style="margin-bottom:0">' + esc(f.label) + '</p><p class="teks-laporan">' + (esc(v) || '-') + '</p>';
     if (f.tipe === 'foto') return '<p class="redup" style="margin-bottom:0">' + esc(f.label) + '</p><div class="thumbs">' + ((v || []).map(fb).join(' ') || '-') + '</div>';
+    if (f.tipe === 'itemFoto') return '<p class="redup" style="margin-bottom:0">' + esc(f.label) + '</p>' + tabel(['Makanan', 'Foto suhu'], (v || []).map(e => [e.nama, { h: fb(e.foto) }]));
     if (f.tipe === 'fotoDaftar') return '<p class="redup" style="margin-bottom:0">' + esc(f.label) + '</p>' + tabel(['Item', 'Foto'], Object.keys(v || {}).map(n => [n, { h: fb(v[n]) }]));
     if (f.tipe === 'pilihanDaftar') return '<p class="redup" style="margin-bottom:0">' + esc(f.label) + '</p>' + tabel(['Item', 'Status'], Object.keys(v || {}).map(n => [n, v[n]]));
     if (f.tipe === 'kategori') return '<p class="redup" style="margin-bottom:0">' + esc(f.label) + '</p>' + tabel(['Kategori', 'Isi', 'Foto'], Object.keys(v || {}).map(k => {
       const e = v[k];
-      return e.tidakAda ? [k, 'Tidak ada limbah', ''] : [k, e.nama + ' — ' + e.jumlah + ' ' + e.satuan, { h: e.foto ? fb(e.foto) : '' }];
+      return e.tidakAda ? [k, f.labelTidak || 'Tidak ada', ''] : [k, e.nama + ' — ' + e.jumlah + ' ' + e.satuan, { h: e.foto ? fb(e.foto) : '' }];
     }));
     return '';
   }).join('');
