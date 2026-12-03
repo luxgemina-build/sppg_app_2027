@@ -52,7 +52,7 @@ async function bukaMenuAdmin(kunci) {
   $('#a-judul').textContent = MENU_ADMIN.find(m => m[0] === kunci)[1];
   const el = $('#a-isi');
   el.onclick = null; el.onchange = null;
-  el.innerHTML = '<p class="redup">Memuat…</p>';
+  el.innerHTML = '<p class="redup">Memuat...</p>';
   try { await RA[kunci](el); } catch (e) { el.innerHTML = '<p class="galat">' + esc(e.message) + '</p>'; }
 }
 
