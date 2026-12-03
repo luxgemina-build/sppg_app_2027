@@ -77,7 +77,7 @@ async function bukaFormLaporan(divisi, jenis) {
   el.innerHTML = '<p class="redup">Memuat…</p>';
   try {
     const r = await panggil('laporanBuka', { divisi: divisi, jenis: jenis });
-    LP = { divisi: divisi, jenis: jenis, def: r.def, data: r.data || {}, status: r.status, tanggal: r.tanggal, laporanID: r.laporanID, pratinjau: {} };
+    LP = { divisi: divisi, jenis: jenis, def: r.def, data: r.data || {}, status: r.status, tanggal: r.tanggal, laporanID: r.laporanID, versi: r.versi || 0, terakhirOleh: r.terakhirOleh || '', diubah: r.diubah || '', pratinjau: {} };
     gambarForm('');
   } catch (e) { toast(e.message, true); gantiTab('laporan'); }
 }
@@ -135,6 +135,8 @@ function gambarForm(pesan) {
   const st = LABEL_STATUS[LP.status] || LABEL_STATUS.BELUM;
   el.innerHTML = '<button class="btn kecil" id="lp-kembali">&larr; Kembali</button>' +
     '<div class="kartu" style="margin-top:12px"><div class="baris-spasi"><h2>' + esc(LP.divisi) + ' — ' + esc(d.judul) + '</h2>' + badge(st[0], st[1]) + '</div>' +
+    '<p class="redup kecil-teks">Laporan ini dipakai bersama satu divisi. Cukup satu orang yang mengirim.' +
+      (LP.terakhirOleh ? ' Terakhir disimpan oleh ' + esc(LP.terakhirOleh) + ' (' + esc(LP.diubah) + ').' : '') + '</p>' +
     (pesan ? '<div class="kotak-pesan">' + esc(pesan) + '</div>' : '') +
     d.field.map(htmlField).join('') +
     '<div class="baris">' + (lengkap ? '' : '<button class="btn" id="lp-draft">Simpan Draft</button>') +
@@ -183,10 +185,10 @@ function simpanLaporan(kirim, tombol) {
   bacaForm();
   return sibuk(tombol, async () => {
     try {
-      const r = await panggil('laporanSimpan', { divisi: LP.divisi, jenis: LP.jenis, data: LP.data, kirim: kirim });
+      const r = await panggil('laporanSimpan', { divisi: LP.divisi, jenis: LP.jenis, data: LP.data, kirim: kirim, versi: LP.versi });
       toast(r.pesan);
       if (kirim) { LP = null; gantiTab('laporan'); return; }
-      LP.status = r.status; LP.laporanID = r.laporanID;
+      LP.status = r.status; LP.laporanID = r.laporanID; LP.versi = r.versi; LP.terakhirOleh = ''; LP.diubah = '';
       gambarForm(r.kurang.length ? 'Draft tersimpan. Masih kurang:\n- ' + r.kurang.join('\n- ') : 'Draft tersimpan. Isian sudah lengkap, tekan Kirim Laporan.');
     } catch (e) { gambarForm(e.message); }
   });
