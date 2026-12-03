@@ -73,7 +73,8 @@ function badge(teks, jenis) { return teks ? '<span class="badge ' + (jenis || ''
 /** Memilih warna lencana dari status absensi. */
 function badgeStatus(s) {
   if (!s) return '';
-  return badge(s, s === 'HADIR' || s === 'PULANG' ? 'ok' : s === 'DI LUAR JAM' ? 'warn' : 'bad');
+  if (s === 'DI LUAR JAM') s = 'TERLAMBAT';   // nama lama pada data lama
+  return badge(s, s === 'HADIR' || s === 'PULANG' ? 'ok' : s === 'TERLAMBAT' ? 'warn' : 'bad');
 }
 
 /** Keluar: hapus sesi lalu tampilkan halaman login. */
