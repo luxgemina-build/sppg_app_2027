@@ -91,7 +91,7 @@ RA.laporan = el => renderPantau(el);
 RA.rekap = async (el, bulan) => {
   bulan = bulan || hariIniWIB().slice(0, 7);
   const r = await panggil('adminRekap', { bulan: bulan });
-  const kepala = ['ID', 'Nama', 'Jabatan', 'Hadir', 'Di luar jam', 'Lupa pulang', 'Laporan Lengkap'];
+  const kepala = ['ID', 'Nama', 'Jabatan', 'Hadir', 'Terlambat', 'Lupa pulang', 'Laporan Lengkap'];
   const isi = r.daftar.map(x => [x.id, x.nama, x.jabatan, x.hadir, x.diLuarJam, x.lupaPulang, x.laporan]);
   el.innerHTML = '<div class="filter"><input type="month" value="' + esc(r.bulan) + '"><button class="btn" id="r-csv">Unduh CSV</button></div>' + tabel(kepala, isi);
   el.querySelector('input[type=month]').onchange = e => { if (e.target.value) RA.rekap(el, e.target.value); };
