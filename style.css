@@ -1,4 +1,4 @@
-/* ===== Minimalist Enterprise Dashboard ā€” hijau SPPG ===== */
+/* ===== Minimalist Enterprise Dashboard — hijau SPPG ===== */
 :root {
   --hijau: #15803d; --hijau-tua: #166534; --hijau-muda: #dcfce7;
   --teks: #0f172a; --redup: #64748b; --garis: #e2e8f0; --latar: #f8fafc; --putih: #fff;
@@ -93,3 +93,4 @@ label.cek { display: flex; align-items: center; gap: 8px; color: var(--teks); fo
 label.cek input { width: auto; margin: 0; }
 .kotak-pesan { white-space: pre-wrap; background: #fef3c7; border: 1px solid #fde68a; color: #78350f; border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
 .kartu .kartu { background: var(--latar); }
+.pilih-foto { margin-top: 6px; } .pilih-foto label { margin: 0; text-align: center; font-size: 14px; color: var(--teks); }
