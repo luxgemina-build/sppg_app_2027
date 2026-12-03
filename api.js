@@ -1,5 +1,5 @@
 /**
- * api.js â€” Pemanggil API ke Google Apps Script + fungsi bantu umum.
+ * api.js — Pemanggil API ke Google Apps Script + fungsi bantu umum.
  * Dimuat PERTAMA (setelah config.js); dipakai oleh semua file JS lain.
  */
 
@@ -49,7 +49,7 @@ function toast(pesan, galat) {
 /** Menjalankan fungsi async sambil mematikan tombol (mencegah klik ganda); galat tampil sebagai toast. */
 async function sibuk(tombol, fungsi) {
   const awal = tombol.textContent;
-  tombol.disabled = true; tombol.textContent = 'Memprosesâ€¦';
+  tombol.disabled = true; tombol.textContent = 'Memproses...';
   try { return await fungsi(); }
   catch (e) { toast(e.message, true); }
   finally { tombol.disabled = false; tombol.textContent = awal; }
