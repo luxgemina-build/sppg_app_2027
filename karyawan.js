@@ -23,7 +23,7 @@ async function gantiTab(tab) {
   document.querySelectorAll('#k-nav button').forEach(b => b.classList.toggle('aktif', b.dataset.tab === tab));
   const el = $('#k-isi');
   el.onclick = null; el.onchange = null;
-  el.innerHTML = '<p class="redup">Memuat…</p>';
+  el.innerHTML = '<p class="redup">Memuat...</p>';
   try {
     await ({ absen: renderAbsen, laporan: renderLaporan, riwayat: renderRiwayat, pantau: renderPantau, akun: renderAkun })[tab](el);
   } catch (e) { el.innerHTML = '<p class="galat">' + esc(e.message) + '</p>'; }
@@ -57,9 +57,9 @@ async function renderAbsen(el) {
 async function mulaiAbsen(jenis, shifts) {
   const pilihShift = jenis === 'MASUK' && shifts.length;
   bukaModal('<h3>Absen ' + (jenis === 'MASUK' ? 'Masuk' : 'Pulang') + '</h3>' +
-    (pilihShift ? '<label>Shift<select id="absen-shift"><option value="">Pilih shift…</option>' + shifts.map(x => '<option>' + esc(x) + '</option>').join('') + '</select></label>' : '') +
+    (pilihShift ? '<label>Shift<select id="absen-shift"><option value="">Pilih shift...</option>' + shifts.map(x => '<option>' + esc(x) + '</option>').join('') + '</select></label>' : '') +
     '<div class="video-box"><video id="cam" playsinline muted autoplay></video></div>' +
-    '<p class="redup" id="gps-info">Mencari lokasi…</p>' +
+    '<p class="redup" id="gps-info">Mencari lokasi...</p>' +
     '<div class="baris"><button class="btn" id="cam-batal">Batal</button>' +
     '<button class="btn utama" id="cam-ambil" disabled>Ambil Foto &amp; Kirim</button></div>');
   $('#cam-batal').onclick = tutupModal;
