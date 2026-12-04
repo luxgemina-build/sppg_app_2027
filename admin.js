@@ -218,8 +218,16 @@ RA.divisi = async el => {
     '<td><input data-f="lamaJam" type="number" min="1" max="24" value="' + esc(d.lamaJam) + '"></td>' +
     '<td><input data-f="alias" value="' + esc(d.alias) + '" placeholder="pisahkan dengan koma"></td>' +
     '<td><button class="btn kecil bahaya" data-hapus>Hapus</button></td></tr>';
-  el.innerHTML = '<p class="redup">Buka = jam jendela absen mulai. Jam Masuk = batas tepat waktu. Lama = lama jendela (jam; kosong = pengaturan umum). ' +
-    'Kosongkan Buka untuk divisi yang jamnya belum ditentukan (absen divisi itu ditolak). Koordinator otomatis mengikuti divisinya.</p>' +
+  el.innerHTML = '<div class="kartu"><strong>Cara mengisi</strong>' +
+    '<ul style="margin:8px 0 0;padding-left:20px;line-height:1.7">' +
+    '<li><b>Buka</b>: jam paling awal karyawan boleh absen masuk. Contoh: 09:00.</li>' +
+    '<li><b>Jam Masuk</b>: batas datang tepat waktu. Absen sebelum jam ini berstatus <b>HADIR</b>; absen sesudahnya masih diterima tetapi berstatus <b>TERLAMBAT</b>. Contoh: 10:00.</li>' +
+    '<li><b>Lama (jam)</b>: berapa jam absen masuk tetap dibuka sejak jam Buka. Sesudah itu absen <b>ditolak</b>. Contoh: Buka 09:00 dan Lama 12 berarti absen bisa sampai 21:00. Kalau dikosongkan, dipakai angka umum di menu Pengaturan.</li>' +
+    '<li><b>Alias</b>: nama lain jabatan yang memakai jam divisi ini (pisahkan dengan koma).</li></ul>' +
+    '<p class="redup kecil-teks" style="margin:10px 0 0"><b>Contoh:</b> Buka 09:00, Jam Masuk 10:00, Lama 12. Absen 09:30 = HADIR. Absen 15:00 = TERLAMBAT. Absen 22:00 = ditolak.<br>' +
+    '<b>Jam bebas:</b> isi Buka dan Jam Masuk dengan kata <b>FLEKSIBEL</b>. Karyawan boleh absen kapan saja dan tidak pernah terlambat.<br>' +
+    '<b>Belum ditentukan:</b> kosongkan Buka. Absen divisi itu ditolak sampai jamnya diisi.<br>' +
+    'Koordinator otomatis memakai jam divisinya.</p></div>' +
     '<div class="gulung"><table><thead><tr><th>Divisi</th><th>Buka</th><th>Jam Masuk</th><th>Lama (jam)</th><th>Alias</th><th></th></tr></thead><tbody id="d-isi">' + r.daftar.map(baris).join('') + '</tbody></table></div>' +
     '<div class="baris"><button class="btn" id="d-tambah">+ Tambah Divisi</button><button class="btn utama" id="d-simpan">Simpan</button></div>';
   $('#d-tambah').onclick = () => $('#d-isi').insertAdjacentHTML('beforeend', baris({ divisi: '', buka: '', jamMasuk: '', lamaJam: '', alias: '' }));
