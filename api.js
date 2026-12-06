@@ -1,5 +1,5 @@
 /**
- * api.js — Pemanggil API ke Google Apps Script + fungsi bantu umum.
+ * api.js â€” Pemanggil API ke Google Apps Script + fungsi bantu umum.
  * Dimuat PERTAMA (setelah config.js); dipakai oleh semua file JS lain.
  */
 
@@ -34,6 +34,7 @@ async function panggil(api, data) {
   }
   if (!json.ok) {
     if (json.kode === 'SESI' && USER) keluar();
+    if (json.kode === 'GANTI_PASSWORD') tampilWajibGanti();
     throw new Error(json.pesan || 'Terjadi kesalahan.');
   }
   return json.data;
@@ -92,7 +93,9 @@ function keluar() {
 /** Setelah login/cek sesi berhasil: tampilkan halaman sesuai role. */
 function masukAplikasi(h) {
   USER = h.user; KONFIG = h.konfig;
+  if (h.wajibGanti) { tampilWajibGanti(); return; }   // login dengan password sementara
   $('#v-login').hidden = true;
+  FORM_LOGIN.forEach(f => { $(f).hidden = f !== '#f-login'; });
   if (USER.role === 'ADMIN') tampilAdmin(); else tampilKaryawan();
 }
 
