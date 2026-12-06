@@ -2,6 +2,8 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<!-- CSP: hanya skrip dari file sendiri; sambungan data hanya ke Google Apps Script; tanpa skrip/gaya inline berbahaya. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src https://script.google.com https://*.googleusercontent.com; form-action 'self'; base-uri 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#15803d">
 <title>Absensi SPPG</title>
@@ -15,13 +17,46 @@
   <form id="f-login" class="kartu kecil" autocomplete="on">
     <h1>Absensi SPPG</h1>
     <p class="redup">TNI AD Ngawi Widodaren Gendingan 2</p>
-    <label>ID Karyawan
-      <input id="login-id" autocomplete="username" autocapitalize="characters" required>
+    <label>Email atau ID
+      <input id="login-id" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     </label>
     <label>Password
-      <input id="login-pw" type="password" autocomplete="current-password" required>
+      <input id="login-pw" name="password" type="password" autocomplete="current-password" required>
     </label>
+    <label class="cek"><input type="checkbox" id="login-ingat"> Ingat saya di perangkat ini</label>
     <button class="btn utama blok" id="login-btn">Masuk</button>
+    <button type="button" class="btn blok" id="lupa-buka">Lupa Password?</button>
+  </form>
+  <form id="f-mfa" class="kartu kecil" autocomplete="off" hidden>
+    <h1>Kode dari Email</h1>
+    <p class="redup" id="mfa-intro">Kode 6 angka sudah dikirim ke email Anda. Buka email, lalu ketik kodenya di sini.</p>
+    <label>Kode 6 angka
+      <input id="mfa-kode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+    </label>
+    <button class="btn utama blok" id="mfa-btn">Masuk</button>
+    <button type="button" class="btn blok" id="mfa-ulang">Kirim ulang kode</button>
+    <button type="button" class="btn blok" id="mfa-batal">Kembali</button>
+  </form>
+  <form id="f-lupa" class="kartu kecil" autocomplete="off" hidden>
+    <h1>Lupa Password</h1>
+    <p class="redup">Isi Email atau ID Anda. Password sementara akan dikirim ke email yang terdaftar. Setelah masuk, Anda wajib membuat password baru.</p>
+    <label>Email atau ID
+      <input id="lupa-id" autocapitalize="none" spellcheck="false" required>
+    </label>
+    <button class="btn utama blok" id="lupa-btn">Kirim Password Sementara</button>
+    <button type="button" class="btn blok" id="lupa-batal">Kembali</button>
+  </form>
+  <form id="f-baru" class="kartu kecil" autocomplete="off" hidden>
+    <h1>Buat Password Baru</h1>
+    <p class="redup">Anda masuk dengan password sementara. Buat password baru untuk melanjutkan.</p>
+    <label>Password baru (min. 6 karakter)
+      <input id="baru-1" type="password" autocomplete="new-password" required>
+    </label>
+    <label>Ulangi password baru
+      <input id="baru-2" type="password" autocomplete="new-password" required>
+    </label>
+    <button class="btn utama blok" id="baru-btn">Simpan dan Lanjut</button>
+    <button type="button" class="btn blok" id="baru-keluar">Batal / Keluar</button>
   </form>
 </main>
 
@@ -64,20 +99,6 @@
 <script src="laporan.js"></script>
 <script src="karyawan.js"></script>
 <script src="admin.js"></script>
-<script>
-/* Pengikat awal: login, keluar, dan pembukaan aplikasi. */
-$('#f-login').addEventListener('submit', e => {
-  e.preventDefault();
-  sibuk($('#login-btn'), async () => {
-    const h = await panggil('login', { id: $('#login-id').value, password: $('#login-pw').value });
-    simpanToken(h.token);
-    $('#login-pw').value = '';
-    masukAplikasi(h);
-  });
-});
-$('#k-keluar').addEventListener('click', () => keluar());
-$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') tutupModal(); });
-mulaiAplikasi();
-</script>
+<script src="app.js"></script>
 </body>
 </html>
