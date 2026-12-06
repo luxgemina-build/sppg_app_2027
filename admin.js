@@ -112,7 +112,7 @@ function tampilkanPassword(judul, baris) {
   const teks = baris.map(b => b.id + ' | ' + b.nama + ' | ' + b.password).join('\n');
   bukaModal('<h3>' + esc(judul) + '</h3><p class="peringatan">Password hanya ditampilkan SEKARANG. Catat atau salin, lalu berikan kepada karyawan.</p>' +
     tabel(['ID', 'Nama', 'Password'], baris.map(b => [b.id, b.nama, b.password])) +
-    '<div class="baris"><button class="btn" id="m-salin">Salin</button><button class="btn utama" onclick="tutupModal()">Selesai</button></div>');
+    '<div class="baris"><button class="btn" id="m-salin">Salin</button><button class="btn utama" data-tutup="1">Selesai</button></div>');
   $('#m-salin').onclick = () => { navigator.clipboard.writeText(teks).then(() => toast('Tersalin.'), () => toast('Gagal menyalin.', true)); };
 }
 
@@ -125,11 +125,12 @@ function formKaryawan(k) {
     '<datalist id="dl-divisi">' + DAFTAR_DIVISI_NAMA.map(d => '<option value="' + esc(d) + '">').join('') + '</datalist>' +
     '<label>Role (MONITOR = Ketua SPPG: hanya memantau, tidak absen)<select id="f-role">' + opt(['KARYAWAN', 'ADMIN', 'MONITOR'], k ? k.role : 'KARYAWAN') + '</select></label>' +
     '<label>Boleh memantau laporan (ASLAP / Head Chef)<select id="f-mon">' + opt(['TIDAK', 'YA'], k ? k.monitoring : 'TIDAK') + '</select></label>' +
+    '<label>Email (untuk kode login &amp; lupa password; hanya admin yang dapat mengubah)<input id="f-email" type="email" autocomplete="off" value="' + esc(k ? k.email : '') + '"></label>' +
     '<label>No. HP (opsional)<input id="f-hp" inputmode="tel" value="' + esc(k ? k.noHP : '') + '"></label>' +
     (k ? '<label>Status<select id="f-status">' + opt(['AKTIF', 'NONAKTIF'], k.status) + '</select></label>' : '') +
-    '<div class="baris"><button class="btn" onclick="tutupModal()">Batal</button><button class="btn utama" id="f-simpan">Simpan</button></div>');
+    '<div class="baris"><button class="btn" data-tutup="1">Batal</button><button class="btn utama" id="f-simpan">Simpan</button></div>');
   $('#f-simpan').onclick = ev => sibuk(ev.target, async () => {
-    const d = { nama: $('#f-nama').value, jabatan: $('#f-jab').value, role: $('#f-role').value, monitoring: $('#f-mon').value, noHP: $('#f-hp').value };
+    const d = { nama: $('#f-nama').value, jabatan: $('#f-jab').value, role: $('#f-role').value, monitoring: $('#f-mon').value, noHP: $('#f-hp').value, email: $('#f-email').value };
     if (k) {
       d.id = k.id; d.status = $('#f-status').value;
       await panggil('adminKaryawanEdit', d);
@@ -152,7 +153,7 @@ function formPenugasan(k) {
     '<p class="redup">Menentukan laporan yang wajib diisi (dan harus Lengkap sebelum absen pulang). Koordinator juga mengisi Catatan/Saran.</p>' +
     '<div id="t-isi">' + DAFTAR_PENUGASAN.filter(p => p.id === k.id).map(p => baris(p.divisi, p.peran)).join('') + '</div>' +
     '<button class="btn kecil" id="t-tambah" style="margin-top:10px">+ Tambah divisi</button>' +
-    '<div class="baris"><button class="btn" onclick="tutupModal()">Batal</button><button class="btn utama" id="t-simpan">Simpan</button></div>');
+    '<div class="baris"><button class="btn" data-tutup="1">Batal</button><button class="btn utama" id="t-simpan">Simpan</button></div>');
   $('#t-tambah').onclick = () => $('#t-isi').insertAdjacentHTML('beforeend', baris(DIVISI_FORM[0], 'ANGGOTA'));
   $('#modal-isi').onclick = e => { const b = e.target.closest('[data-hapus-tugas]'); if (b) b.closest('[data-tugas]').remove(); };
   $('#t-simpan').onclick = ev => sibuk(ev.target, async () => {
@@ -174,10 +175,11 @@ RA.karyawan = async el => {
     const tugas = k => k.role !== 'KARYAWAN' ? '-' :
       (DAFTAR_PENUGASAN.filter(p => p.id === k.id).map(p => esc(p.divisi) + (p.peran === 'KOORDINATOR' ? ' (KOORD.)' : '')).join(', ') || '<span class="redup">belum ada</span>') +
       ' <button class="btn kecil" data-tugas="' + esc(k.id) + '">Atur</button>';
-    $('#k-tabel').innerHTML = tabel(['ID', 'Nama', 'Jabatan', 'Role', 'Penugasan laporan', 'Pantau', 'Status', ''],
+    $('#k-tabel').innerHTML = tabel(['ID', 'Nama', 'Jabatan', 'Role', 'Penugasan laporan', 'Pantau', 'Status', 'Email', ''],
       DAFTAR_KARYAWAN.filter(k => (k.id + ' ' + k.nama + ' ' + k.jabatan).toLowerCase().includes(q)).map(k => [
         k.id, k.nama, k.jabatan, k.role, { h: tugas(k) }, k.role === 'MONITOR' || k.monitoring === 'YA' ? 'YA' : '-',
         { h: badge(k.status, k.status === 'AKTIF' ? 'ok' : 'bad') },
+        k.email || { h: '<span class="redup">belum diisi</span>' },
         { h: '<button class="btn kecil" data-edit="' + esc(k.id) + '">Edit</button> <button class="btn kecil bahaya" data-reset="' + esc(k.id) + '">Reset</button>' }
       ]));
   };
@@ -185,14 +187,14 @@ RA.karyawan = async el => {
   $('#k-cari').oninput = gambar;
   $('#k-tambah').onclick = () => formKaryawan(null);
   $('#k-banyak').onclick = () => {
-    bukaModal('<h3>Tambah Banyak</h3><p class="redup">Satu baris satu orang, format: <b>Nama, Jabatan</b> (maks 100). Penugasan laporan diatur setelahnya.</p>' +
-      '<textarea id="b-teks" rows="8" placeholder="Siti Aminah, PERSIAPAN&#10;Budi Santoso, PENGOLAHAN"></textarea>' +
-      '<div class="baris"><button class="btn" onclick="tutupModal()">Batal</button><button class="btn utama" id="b-simpan">Buat Akun</button></div>');
+    bukaModal('<h3>Tambah Banyak</h3><p class="redup">Satu baris satu orang, format: <b>Nama, Jabatan, Email</b> (maks 100; email wajib dan tidak boleh sama). Penugasan laporan diatur setelahnya.</p>' +
+      '<textarea id="b-teks" rows="8" placeholder="Siti Aminah, PERSIAPAN, siti@gmail.com&#10;Budi Santoso, PENGOLAHAN, budi@gmail.com"></textarea>' +
+      '<div class="baris"><button class="btn" data-tutup="1">Batal</button><button class="btn utama" id="b-simpan">Buat Akun</button></div>');
     $('#b-simpan').onclick = ev => sibuk(ev.target, async () => {
       const daftar = $('#b-teks').value.split('\n').map(s => s.trim()).filter(Boolean).map(s => {
-        const i = s.lastIndexOf(',');
-        if (i < 1) throw new Error('Format salah pada baris: ' + s);
-        return { nama: s.slice(0, i).trim(), jabatan: s.slice(i + 1).trim() };
+        const p = s.split(',').map(x => x.trim());
+        if (p.length < 3 || !p[0] || !p[1]) throw new Error('Format salah (harus Nama, Jabatan, Email): ' + s);
+        return { nama: p[0], jabatan: p.slice(1, -1).join(' ').trim(), email: p[p.length - 1] };
       });
       const h = await panggil('adminKaryawanTambahBanyak', { daftar: daftar });
       tampilkanPassword(h.hasil.length + ' akun dibuat', h.hasil); bukaMenuAdmin('karyawan');
