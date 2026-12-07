@@ -8,7 +8,7 @@
 const MENU_ADMIN = [
   ['ringkasan', 'Ringkasan'], ['absensi', 'Absensi'], ['laporan', 'Pantau Laporan'], ['rekap', 'Rekap Bulanan'],
   ['karyawan', 'Karyawan & Penugasan'], ['divisi', 'Divisi & Jam'], ['referensi', 'Data Referensi'],
-  ['libur', 'Hari Libur'], ['pengaturan', 'Pengaturan'], ['log', 'Log']
+  ['libur', 'Hari Libur'], ['pengaturan', 'Pengaturan'], ['keamanan', 'Keamanan & Cadangan'], ['log', 'Log']
 ];
 const RA = {};   // fungsi render per menu
 
@@ -324,4 +324,34 @@ RA.log = async el => {
     tabel(['Waktu', 'Pengguna', 'Aksi', 'Detail'], r.aktivitas.map(x => [x.waktu, x.pengguna, x.aksi, x.detail])) +
     '<h3>Galat sistem (50 terakhir)</h3>' +
     tabel(['Waktu', 'Fungsi', 'Pesan', 'Pengguna'], r.galat.map(x => [x.waktu, x.fungsi, x.pesan, x.pengguna]));
+};
+
+// ---------- Keamanan & Cadangan ----------
+RA.keamanan = async (el, filterId) => {
+  const r = await panggil('adminKeamanan', { id: filterId || '' });
+  const c = r.cadangan;
+  const status = c.galat ? badge('Gagal', 'warn') : (c.terakhir ? badge('Berhasil', 'ok') : badge('Belum pernah', 'warn'));
+  el.innerHTML =
+    '<h3 style="margin-top:0">Cadangan data</h3>' +
+    '<p>Cadangan otomatis tiap pukul 02.00, disimpan 14 salinan terakhir di folder Drive <b>SPPG_CADANGAN</b>. Status terakhir: ' + status +
+      ' <span class="redup">' + esc(c.terakhir ? 'pada ' + c.terakhir : '') + '</span></p>' +
+    (c.galat ? '<p class="galat">Penyebab: ' + esc(c.galat) + '</p>' : '') +
+    (c.pemicu ? '' : '<p class="galat">Jadwal otomatis belum dipasang. Jalankan fungsi <b>pasangTrigger</b> sekali dari editor Apps Script.</p>') +
+    '<p><button class="btn utama" id="cad-skrg">Cadangkan sekarang</button></p>' +
+    tabel(['Nama salinan', 'Waktu', 'Ukuran (KB)', ''], c.daftar.map(x => [x.nama, x.waktu, String(x.kb), { h: '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">Buka</a>' }])) +
+    '<p class="redup">Cara memulihkan: buka salinan lewat tombol Buka, lalu salin sheet yang diperlukan kembali ke spreadsheet utama. Foto tidak ikut disalin (tetap aman di folder SPPG_FOTO).</p>' +
+    '<h3>Akun dan sesi</h3>' +
+    '<p class="redup">Sesi berlaku 30 hari. Jika HP hilang atau dipinjam orang lain, tekan <b>Keluarkan</b> agar akun itu keluar dari semua perangkat dan harus login (plus kode email) lagi.</p>' +
+    tabel(['ID', 'Nama', 'Email', 'Login terakhir', 'Status', '', ''], r.akun.map(a => [a.id, a.nama, a.email, a.loginTerakhir || '-', a.status,
+      { h: '<button class="btn kecil" data-keluarkan="' + esc(a.id) + '">Keluarkan</button>' },
+      { h: '<button class="btn kecil" data-lihatlog="' + esc(a.id) + '">Lihat log</button>' }])) +
+    '<h3>Catatan login ' + (filterId ? 'akun ' + esc(filterId) : '(100 terakhir)') + (filterId ? ' <button class="btn kecil" id="log-semua">Semua</button>' : '') + '</h3>' +
+    tabel(['Waktu', 'ID', 'Peristiwa', 'Detail'], r.log.map(x => [x.waktu, x.id, x.peristiwa, x.detail]));
+  $('#cad-skrg').onclick = ev => sibuk(ev.target, async () => { const h = await panggil('adminCadanganSekarang'); toast(h.pesan); RA.keamanan(el, filterId); });
+  const semua = $('#log-semua'); if (semua) semua.onclick = () => RA.keamanan(el, '');
+  el.querySelectorAll('[data-keluarkan]').forEach(b => b.onclick = () => {
+    if (!confirm('Keluarkan ' + b.dataset.keluarkan + ' dari semua perangkat?')) return;
+    sibuk(b, async () => { const h = await panggil('adminKeluarkan', { id: b.dataset.keluarkan }); toast(h.pesan); RA.keamanan(el, filterId); });
+  });
+  el.querySelectorAll('[data-lihatlog]').forEach(b => b.onclick = () => RA.keamanan(el, b.dataset.lihatlog));
 };
