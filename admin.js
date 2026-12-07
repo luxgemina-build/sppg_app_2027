@@ -6,7 +6,7 @@
  */
 
 const MENU_ADMIN = [
-  ['ringkasan', 'Ringkasan'], ['absensi', 'Absensi'], ['laporan', 'Pantau Laporan'], ['rekap', 'Rekap Bulanan'],
+  ['ringkasan', 'Ringkasan'], ['absensi', 'Absensi'], ['laporan', 'Pantau Laporan'], ['cetak', 'Cetak Laporan'], ['rekap', 'Rekap Bulanan'],
   ['karyawan', 'Karyawan & Penugasan'], ['divisi', 'Divisi & Jam'], ['referensi', 'Data Referensi'],
   ['libur', 'Hari Libur'], ['pengaturan', 'Pengaturan'], ['keamanan', 'Keamanan & Cadangan'], ['log', 'Log']
 ];
@@ -354,4 +354,49 @@ RA.keamanan = async (el, filterId) => {
     sibuk(b, async () => { const h = await panggil('adminKeluarkan', { id: b.dataset.keluarkan }); toast(h.pesan); RA.keamanan(el, filterId); });
   });
   el.querySelectorAll('[data-lihatlog]').forEach(b => b.onclick = () => RA.keamanan(el, b.dataset.lihatlog));
+};
+
+// ---------- Cetak Laporan mingguan (PDF berisi foto) ----------
+/** Mengunduh satu PDF arsip (dibuat di browser dari data base64 server). */
+async function unduhPdf(id) {
+  const r = await panggil('adminCetakFile', { id: id });
+  const bin = atob(r.base64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+  const a = document.createElement('a'); a.href = url; a.download = r.nama; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+RA.cetak = async (el, kategori) => {
+  const r = await panggil('adminCetakDaftar', { kategori: kategori || 'ABSENSI' });
+  const kat = kategori || r.kategori[0].kode;
+  const lencana = { BELUM: badge('Belum dibuka', 'warn'), BUKA: badge('Dibuka', 'ok'), TUTUP: badge('Ditutup', '') };
+  el.innerHTML =
+    '<p class="redup">Pilih kategori, lalu tekan <b>Buat PDF</b> pada minggu yang diinginkan. PDF dibuat per minggu (Minggu-Sabtu), disimpan permanen di Drive (folder SPPG_ARSIP_MINGGUAN), dan bisa diunduh lalu dicetak. ' +
+    'Pembuatan PDF hanya bisa dilakukan sejak <b>Jumat pukul 20.00</b> sampai <b>Senin pukul 12.00</b> minggu berikutnya (jam bisa diubah di menu Pengaturan).</p>' +
+    '<label style="max-width:360px">Kategori laporan<select id="c-kat">' + r.kategori.map(k => '<option value="' + esc(k.kode) + '"' + (k.kode === kat ? ' selected' : '') + '>' + esc(k.nama) + '</option>').join('') + '</select></label>' +
+    tabel(['Minggu', 'Jendela cetak', 'Status', 'Data', 'PDF', ''], r.minggu.map(m => {
+      const jadi = m.bagian.length;
+      const aksi = m.status === 'BUKA' && m.baris > 0
+        ? '<button class="btn kecil utama" data-buat="' + esc(m.awal) + '" data-total="' + m.total + '">' + (jadi >= m.total && m.total ? 'Buat ulang' : (jadi ? 'Lanjutkan' : 'Buat PDF')) + '</button>' : '';
+      const unduh = m.bagian.map(b => '<button class="btn kecil" data-unduh="' + esc(b.id) + '">Bagian ' + b.bagian + '</button>').join(' ');
+      return [m.label, m.buka.slice(5, 16) + ' s.d. ' + m.tutup.slice(5, 16), { h: lencana[m.status] || '' }, m.baris + ' baris',
+        { h: (m.total ? '<b>' + jadi + '/' + m.total + '</b> bagian ' : '<span class="redup">-</span>') + unduh }, { h: aksi + ' <span class="redup" data-prog="' + esc(m.awal) + '"></span>' }];
+    }));
+  $('#c-kat').onchange = e => RA.cetak(el, e.target.value);
+  el.querySelectorAll('[data-unduh]').forEach(b => b.onclick = () => sibuk(b, () => unduhPdf(b.dataset.unduh)));
+  el.querySelectorAll('[data-buat]').forEach(b => b.onclick = () => {
+    const awal = b.dataset.buat, ulang = /ulang/.test(b.textContent);
+    if (ulang && !confirm('Buat ulang semua bagian PDF minggu ini? PDF lama dipindah ke sampah Drive.')) return;
+    sibuk(b, async () => {
+      const prog = el.querySelector('[data-prog="' + awal + '"]');
+      let bagian = 1, total = 1;
+      while (bagian <= total) {
+        if (prog) prog.textContent = 'Membuat bagian ' + bagian + (total > 1 ? ' dari ' + total : '') + '...';
+        const h = await panggil('adminCetakBuat', { kategori: kat, minggu: awal, bagian: bagian, ulang: ulang });
+        total = h.total; bagian++;
+      }
+      toast('PDF selesai dibuat.'); RA.cetak(el, kat);
+    });
+  });
 };
