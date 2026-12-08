@@ -1,12 +1,12 @@
 /**
  * admin.js — Dashboard admin dengan SIDEBAR.
  * Setiap menu = satu fungsi RA.<nama>(el). Untuk menambah menu: tambah baris di MENU_ADMIN
- * dan fungsi RA.<nama>. Pemantauan laporan memakai renderPantau (laporan.js).
+ * dan fungsi RA.<nama>. Menu Laporan: filter dulu, baru data (RA.laporan).
  * Semua data dari server di-escape dengan esc().
  */
 
 const MENU_ADMIN = [
-  ['ringkasan', 'Ringkasan'], ['absensi', 'Absensi'], ['laporan', 'Pantau Laporan'], ['cetak', 'Cetak Laporan'], ['rekap', 'Rekap Bulanan'],
+  ['ringkasan', 'Ringkasan'], ['laporan', 'Laporan'],
   ['karyawan', 'Karyawan & Penugasan'], ['divisi', 'Divisi & Jam'], ['referensi', 'Data Referensi'],
   ['libur', 'Hari Libur'], ['pengaturan', 'Pengaturan'], ['keamanan', 'Keamanan & Cadangan'], ['log', 'Log']
 ];
@@ -64,43 +64,6 @@ RA.ringkasan = async el => {
   el.innerHTML = '<p class="redup">Data hari ini (' + esc(r.tanggal) + ')' + (r.hariKerja ? '' : ' · bukan hari kerja') + '</p><div class="grid-stat">' +
     k(r.karyawanAktif, 'Karyawan aktif') + k(r.hadir, 'Sudah absen masuk') + k(r.masihDiTempat, 'Belum pulang') +
     k(r.belumAbsen, 'Belum absen') + k(r.laporanMasuk, 'Laporan wajib Lengkap') + k(r.belumLapor, 'Laporan belum lengkap') + '</div>';
-};
-
-// ---------- Absensi ----------
-
-RA.absensi = async (el, tgl) => {
-  tgl = tgl || hariIniWIB();
-  const r = await panggil('adminAbsensi', { tanggal: tgl });
-  el.innerHTML = '<div class="filter"><input type="date" value="' + esc(r.tanggal) + '"></div>' +
-    tabel(['ID', 'Nama', 'Divisi', 'Shift', 'Masuk', 'Pulang', 'Jarak', 'Foto'], r.baris.map(x => [
-      x.id, x.nama, x.divisi, x.shift || '-',
-      { h: esc(jamSaja(x.jamMasuk)) + ' ' + badgeStatus(x.statusMasuk) },
-      { h: x.statusPulang ? esc(jamSaja(x.jamPulang)) + ' ' + badgeStatus(x.statusPulang) : '-' },
-      (x.jarakMasuk || '-') + ' m',
-      { h: tombolFoto(x.fotoMasuk, 'adminFoto', 'Masuk') + ' ' + tombolFoto(x.fotoPulang, 'adminFoto', 'Pulang') }
-    ]));
-  el.querySelector('input[type=date]').onchange = e => RA.absensi(el, e.target.value);
-};
-
-// ---------- Pantau laporan ----------
-
-RA.laporan = el => renderPantau(el);
-
-// ---------- Rekap ----------
-
-RA.rekap = async (el, bulan) => {
-  bulan = bulan || hariIniWIB().slice(0, 7);
-  const r = await panggil('adminRekap', { bulan: bulan });
-  const kepala = ['ID', 'Nama', 'Jabatan', 'Hadir', 'Terlambat', 'Lupa pulang', 'Laporan Lengkap'];
-  const isi = r.daftar.map(x => [x.id, x.nama, x.jabatan, x.hadir, x.diLuarJam, x.lupaPulang, x.laporan]);
-  el.innerHTML = '<div class="filter"><input type="month" value="' + esc(r.bulan) + '"><button class="btn" id="r-csv">Unduh CSV</button></div>' + tabel(kepala, isi);
-  el.querySelector('input[type=month]').onchange = e => { if (e.target.value) RA.rekap(el, e.target.value); };
-  $('#r-csv').onclick = () => {
-    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + [kepala].concat(isi).map(b => b.map(q).join(',')).join('\n')], { type: 'text/csv' }));
-    a.download = 'rekap_' + r.bulan + '.csv'; a.click();
-  };
 };
 
 // ---------- Karyawan & penugasan ----------
@@ -356,7 +319,6 @@ RA.keamanan = async (el, filterId) => {
   el.querySelectorAll('[data-lihatlog]').forEach(b => b.onclick = () => RA.keamanan(el, b.dataset.lihatlog));
 };
 
-// ---------- Cetak Laporan mingguan (PDF berisi foto) ----------
 /** Mengunduh satu PDF arsip (dibuat di browser dari data base64 server). */
 async function unduhPdf(id) {
   const r = await panggil('adminCetakFile', { id: id });
@@ -367,39 +329,108 @@ async function unduhPdf(id) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-RA.cetak = async (el, kategori) => {
-  const r = await panggil('adminCetakDaftar', { kategori: kategori || 'ABSENSI' });
-  const kat = kategori || r.kategori[0].kode;
-  const lencana = { BELUM: badge('Belum dibuka', 'warn'), BUKA: badge('Dibuka', 'ok'), TUTUP: badge('Ditutup', '') };
+
+// ---------- Menu Laporan gabungan: filter dulu, baru data ----------
+
+const LAP = { periode: '', tanggal: '', jenis: '', divisi: '', halaman: 1 };
+const LAP_DIVISI = ['PEMORSIAN', 'DISTRIBUSI', 'CUCI OMPRENG', 'KEBERSIHAN'];
+const LABEL_LAP = { LENGKAP: ['Sudah diisi', 'ok'], DRAFT: ['Draft', 'warn'], BELUM: ['Belum diisi', 'bad'], 'TIDAK HADIR': ['Tidak hadir', 'bad'], 'BELUM ABSEN': ['Belum absen', 'warn'] };
+
+/** Tampilan menu Laporan: data TIDAK dimuat sampai admin menekan Tampilkan. */
+RA.laporan = (el) => {
+  const bulanIni = hariIniWIB().slice(0, 7);
+  const tglNilai = LAP.periode === 'BULANAN' ? (LAP.tanggal.length === 7 ? LAP.tanggal : bulanIni) : (LAP.tanggal.length === 10 ? LAP.tanggal : hariIniWIB());
+  const opsi = (daftar, pilih, kosong) => '<option value="">' + kosong + '</option>' + daftar.map(x => '<option value="' + esc(x[0]) + '"' + (x[0] === pilih ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('');
   el.innerHTML =
-    '<ol class="redup" style="margin:0 0 12px;padding-left:20px;line-height:1.6">' +
-    '<li>Pilih jenis laporan di bawah.</li>' +
-    '<li>Tekan <b>Buat Dokumen</b> pada minggu yang diinginkan. Tunggu sampai selesai.</li>' +
-    '<li>Tekan <b>Unduh Dokumen</b>, lalu buka file PDF-nya dan cetak. Kalau datanya banyak, dokumen dipecah jadi beberapa (Dokumen 1, Dokumen 2, dst.) supaya tidak terlalu berat.</li></ol>' +
-    '<p class="redup">Dokumen tersimpan permanen di Google Drive (folder SPPG_ARSIP_MINGGUAN). Dokumen hanya bisa dibuat sejak <b>Jumat pukul 20.00</b> sampai <b>Senin pukul 12.00</b> minggu berikutnya (jamnya bisa diubah di menu Pengaturan).</p>' +
-    '<label style="max-width:360px">Jenis laporan<select id="c-kat">' + r.kategori.map(k => '<option value="' + esc(k.kode) + '"' + (k.kode === kat ? ' selected' : '') + '>' + esc(k.nama) + '</option>').join('') + '</select></label>' +
-    tabel(['Minggu', 'Waktu boleh cetak', 'Status', 'Data', 'Dokumen', ''], r.minggu.map(m => {
-      const jadi = m.bagian.length;
-      const aksi = m.status === 'BUKA' && m.baris > 0
-        ? '<button class="btn kecil utama" data-buat="' + esc(m.awal) + '" data-total="' + m.total + '">' + (jadi >= m.total && m.total ? 'Buat Ulang' : (jadi ? 'Lanjutkan' : 'Buat Dokumen')) + '</button>' : '';
-      const unduh = m.bagian.map(b => '<button class="btn kecil" data-unduh="' + esc(b.id) + '">Unduh Dokumen ' + (m.total > 1 ? b.bagian : '') + '</button>').join(' ');
-      return [m.label, m.buka.slice(5, 16) + ' s.d. ' + m.tutup.slice(5, 16), { h: lencana[m.status] || '' }, m.baris + ' data',
-        { h: (m.total ? '<div class="redup">' + (jadi >= m.total ? 'Sudah dibuat' : jadi + ' dari ' + m.total + ' dokumen dibuat') + '</div>' : '<span class="redup">-</span>') + unduh }, { h: aksi + ' <span class="redup" data-prog="' + esc(m.awal) + '"></span>' }];
-    }));
-  $('#c-kat').onchange = e => RA.cetak(el, e.target.value);
-  el.querySelectorAll('[data-unduh]').forEach(b => b.onclick = () => sibuk(b, () => unduhPdf(b.dataset.unduh)));
-  el.querySelectorAll('[data-buat]').forEach(b => b.onclick = () => {
-    const awal = b.dataset.buat, ulang = /Ulang/.test(b.textContent);
+    '<div class="filter">' +
+    '<label>1. Periode<select id="lp-periode">' + opsi([['HARIAN', 'Harian'], ['MINGGUAN', 'Mingguan'], ['BULANAN', 'Bulanan']], LAP.periode, 'Pilih periode...') + '</select></label>' +
+    '<label>2. ' + (LAP.periode === 'BULANAN' ? 'Bulan' : LAP.periode === 'MINGGUAN' ? 'Tanggal (di minggu itu)' : 'Tanggal') + '<input id="lp-tgl" type="' + (LAP.periode === 'BULANAN' ? 'month' : 'date') + '" value="' + esc(tglNilai) + '"' + (LAP.periode ? '' : ' disabled') + '></label>' +
+    '<label>3. Jenis laporan<select id="lp-jenis">' + opsi([['ABSENSI', 'Absensi'], ['KERJA', 'Laporan kerja divisi']], LAP.jenis, 'Pilih jenis...') + '</select></label>' +
+    '<label>4. Divisi<select id="lp-divisi"' + (LAP.jenis ? '' : ' disabled') + '>' +
+      (LAP.jenis === 'ABSENSI' ? '<option value="">Semua Divisi</option>' : opsi(LAP_DIVISI.map(d => [d, d]), LAP.divisi, 'Pilih divisi...')) + '</select></label>' +
+    '<button class="btn utama" id="lp-tampil">Tampilkan</button></div>' +
+    '<div id="lp-hasil"><p class="redup">Pilih periode, tanggal, jenis laporan, dan divisi, lalu tekan <b>Tampilkan</b>. Data baru dimuat setelah itu, supaya halaman ringan.</p></div>';
+  $('#lp-periode').onchange = e => { LAP.periode = e.target.value; LAP.tanggal = ''; RA.laporan(el); };
+  $('#lp-jenis').onchange = e => { LAP.jenis = e.target.value; LAP.divisi = ''; LAP.tanggal = $('#lp-tgl').value; RA.laporan(el); };
+  $('#lp-divisi').onchange = e => { LAP.divisi = e.target.value; };
+  $('#lp-tgl').onchange = e => { LAP.tanggal = e.target.value; };
+  $('#lp-tampil').onclick = ev => {
+    LAP.tanggal = $('#lp-tgl').value; LAP.divisi = LAP.jenis === 'KERJA' ? $('#lp-divisi').value : ''; LAP.halaman = 1;
+    if (!LAP.periode || !LAP.jenis || !LAP.tanggal || (LAP.jenis === 'KERJA' && !LAP.divisi)) { toast('Lengkapi dulu pilihan 1 sampai 4.', true); return; }
+    sibuk(ev.target, () => muatLaporan(el));
+  };
+};
+
+/** Memuat dan menampilkan data sesuai pilihan filter. */
+async function muatLaporan(el) {
+  const r = await panggil('adminLaporanData', { periode: LAP.periode, tanggal: LAP.tanggal, jenis: LAP.jenis, divisi: LAP.divisi, halaman: LAP.halaman });
+  const kotak = $('#lp-hasil');
+  const lbl = s => { const x = LABEL_LAP[s]; return x ? badge(x[0], x[1]) : badge(s, 'warn'); };
+  const stat = (a, b) => '<div class="stat"><div class="angka">' + esc(a) + '</div><div class="redup">' + esc(b) + '</div></div>';
+  const s = r.ringkasan;
+  let ringkas, kepala, isi;
+  if (r.mode === 'REKAP') {
+    ringkas = stat(s.karyawan, 'Karyawan') + stat(s.hadir, 'Total hadir') + stat(s.terlambat, 'Terlambat') + stat(s.lupaPulang, 'Lupa pulang');
+    kepala = ['ID', 'Nama', 'Jabatan', 'Hadir', 'Terlambat', 'Lupa pulang', 'Laporan Lengkap'];
+    isi = r.baris.map(x => [x.id, x.nama, x.jabatan, x.hadir, x.diLuarJam, x.lupaPulang, x.laporan]);
+  } else if (r.mode === 'ABSENSI') {
+    ringkas = stat(s.hadir, 'Hadir') + stat(s.terlambat, 'Terlambat') + stat(s.lupaPulang, 'Lupa pulang') + stat(s.tidakHadir, 'Tidak hadir') + stat(s.belumAbsen, 'Belum absen (hari ini)');
+    kepala = ['Tanggal', 'ID', 'Nama', 'Divisi', 'Shift', 'Masuk', 'Pulang', 'Foto'];
+    isi = r.baris.map(x => x.status !== 'ADA' ? [x.tanggal, x.id, x.nama, x.divisi, '-', { h: lbl(x.status) }, '-', '-'] : [
+      x.tanggal, x.id, x.nama, x.divisi, x.shift,
+      { h: esc(jamSaja(x.jamMasuk)) + ' ' + badgeStatus(x.statusMasuk) },
+      { h: x.statusPulang ? esc(jamSaja(x.jamPulang)) + ' ' + badgeStatus(x.statusPulang) : '-' },
+      { h: tombolFoto(x.fotoMasuk, 'adminFoto', 'Masuk') + ' ' + tombolFoto(x.fotoPulang, 'adminFoto', 'Pulang') }]);
+  } else {
+    ringkas = stat(s.wajib, 'Laporan wajib') + stat(s.lengkap, 'Sudah diisi') + stat(s.draft, 'Draft') + stat(s.belum, 'Belum diisi');
+    kepala = ['Tanggal', 'Shift', 'Laporan', 'Pelapor', 'Status', ''];
+    isi = r.baris.map(x => [x.tanggal, x.shift, x.judul, x.nama || '-', { h: lbl(x.status) },
+      x.laporanID ? { h: '<button class="btn kecil" data-detail="' + esc(x.laporanID) + '">Lihat</button>' } : '']);
+  }
+  kotak.innerHTML =
+    '<p class="redup"><b>' + esc(r.label) + '</b> · ' + (r.jenis === 'ABSENSI' ? 'Absensi, Semua Divisi' : 'Laporan kerja ' + esc(r.divisi)) + ' · ' + r.total + ' data</p>' +
+    '<div class="grid-stat">' + ringkas + '</div>' +
+    (r.total ? tabel(kepala, isi) : '<p class="redup">Tidak ada data untuk pilihan ini.</p>') +
+    (r.mode === 'REKAP' ? '<p><button class="btn" id="lp-csv">Unduh CSV</button></p>' : '') +
+    (r.jumlahHalaman > 1 ? '<div class="baris"><button class="btn kecil" id="lp-sebelum"' + (r.halaman <= 1 ? ' disabled' : '') + '>Sebelumnya</button> <span class="redup">Halaman ' + r.halaman + ' dari ' + r.jumlahHalaman + '</span> <button class="btn kecil" id="lp-berikut"' + (r.halaman >= r.jumlahHalaman ? ' disabled' : '') + '>Berikutnya</button></div>' : '') +
+    (r.minggu ? '<div id="lp-cetak"></div>' : '');
+  const pindah = n => { LAP.halaman = n; muatLaporan(el).catch(e => toast(e.message, true)); };
+  const sb = $('#lp-sebelum'), bk = $('#lp-berikut');
+  if (sb) sb.onclick = () => pindah(r.halaman - 1);
+  if (bk) bk.onclick = () => pindah(r.halaman + 1);
+  kotak.onclick = e => { const b = e.target.closest('[data-detail]'); if (b) bukaDetailLaporan(b.dataset.detail); };
+  if (r.mode === 'REKAP') $('#lp-csv').onclick = () => {
+    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + [kepala].concat(isi).map(b => b.map(q).join(',')).join('\n')], { type: 'text/csv' }));
+    a.download = 'rekap_' + r.label + '.csv'; a.click();
+  };
+  if (r.minggu) kotakCetak($('#lp-cetak'), r.jenis === 'ABSENSI' ? 'ABSENSI' : 'LAP:' + r.divisi, r.minggu.awal);
+}
+
+/** Kotak "Dokumen untuk dicetak" di bawah tabel (hanya periode Mingguan). */
+async function kotakCetak(box, kat, awal) {
+  const r = await panggil('adminCetakDaftar', { kategori: kat });
+  const m = r.minggu.find(x => x.awal === awal);
+  if (!m) { box.innerHTML = '<h3>Dokumen untuk dicetak</h3><p class="redup">Dokumen hanya tersedia untuk 8 minggu terakhir.</p>'; return; }
+  const jadi = m.bagian.length, buka = m.status === 'BUKA' && m.baris > 0;
+  const info = m.status === 'BELUM' ? 'Belum dibuka. Bisa dibuat mulai ' + m.buka.slice(0, 16) + '.' : m.status === 'TUTUP' ? 'Waktu membuat dokumen sudah ditutup (' + m.tutup.slice(0, 16) + ').' : 'Bisa dibuat sampai ' + m.tutup.slice(0, 16) + '.';
+  box.innerHTML = '<h3>Dokumen untuk dicetak</h3><p class="redup">' + esc(info) + ' ' + (m.total ? (jadi >= m.total ? 'Dokumen sudah dibuat.' : jadi + ' dari ' + m.total + ' dokumen sudah dibuat.') : 'Belum ada data.') + '</p>' +
+    '<p>' + (buka ? '<button class="btn utama" id="dk-buat">' + (jadi >= m.total ? 'Buat Ulang' : (jadi ? 'Lanjutkan' : 'Buat Dokumen')) + '</button> ' : '') +
+    m.bagian.map(b => '<button class="btn" data-unduh="' + esc(b.id) + '">Unduh Dokumen ' + (m.total > 1 ? b.bagian : '') + '</button>').join(' ') + ' <span class="redup" id="dk-prog"></span></p>';
+  box.querySelectorAll('[data-unduh]').forEach(b => b.onclick = () => sibuk(b, () => unduhPdf(b.dataset.unduh)));
+  const bt = $('#dk-buat');
+  if (bt) bt.onclick = () => {
+    const ulang = /Ulang/.test(bt.textContent);
     if (ulang && !confirm('Buat ulang semua dokumen minggu ini? Dokumen lama dipindah ke tempat sampah Drive.')) return;
-    sibuk(b, async () => {
-      const prog = el.querySelector('[data-prog="' + awal + '"]');
+    sibuk(bt, async () => {
       let bagian = 1, total = 1;
       while (bagian <= total) {
-        if (prog) prog.textContent = 'Membuat dokumen ' + bagian + (total > 1 ? ' dari ' + total : '') + '...';
+        $('#dk-prog').textContent = 'Membuat dokumen ' + bagian + (total > 1 ? ' dari ' + total : '') + '...';
         const h = await panggil('adminCetakBuat', { kategori: kat, minggu: awal, bagian: bagian, ulang: ulang });
         total = h.total; bagian++;
       }
-      toast('Dokumen selesai dibuat. Silakan tekan Unduh Dokumen.'); RA.cetak(el, kat);
+      toast('Dokumen selesai dibuat. Silakan tekan Unduh Dokumen.'); kotakCetak(box, kat, awal);
     });
-  });
-};
+  };
+}
